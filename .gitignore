@@ -1,0 +1,8 @@
+# Local helper clone — not part of the app
+/repo/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

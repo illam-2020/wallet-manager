@@ -1,0 +1,40 @@
+{
+  "name": "LKR Wallet Manager",
+  "short_name": "LKR Wallet",
+  "description": "Smart wallet with LKR denomination tracking and split-share",
+  "theme_color": "#059669",
+  "background_color": "#f0fdf4",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "scope": "/",
+  "start_url": "/",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "categories": ["finance", "productivity"],
+  "shortcuts": [
+    {
+      "name": "Add Expense",
+      "short_name": "Expense",
+      "description": "Quickly add a new expense",
+      "url": "/?action=add-expense"
+    },
+    {
+      "name": "Add Income",
+      "short_name": "Income",
+      "description": "Quickly add new income",
+      "url": "/?action=add-income"
+    }
+  ]
+}
