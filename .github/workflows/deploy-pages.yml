@@ -35,6 +35,11 @@ jobs:
       - name: Build
         working-directory: wallet-manager
         run: npm run build
+        env:
+          # Uses repository Variables when set, otherwise falls back to the project keys.
+          # The Supabase publishable/anon key is safe to expose in the client bundle (RLS protects data).
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://lcuiznlylawlmqqyyxwi.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'sb_publishable_rM61d4wPk9Xk-cZ-H3wLJg_qljnrUnO' }}
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
