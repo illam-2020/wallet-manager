@@ -7,6 +7,7 @@ import { Badge } from '../ui/Badge';
 import { Sheet } from '../ui/Sheet';
 import { useGoogleSheets, isGoogleConfigured } from '../../hooks/useGoogleSheets';
 import { useSync } from '../../hooks/useSync';
+import { SupabaseSettings } from './SupabaseSettings';
 import { db } from '../../lib/db';
 import { initializeSettings } from '../../lib/db';
 
@@ -64,6 +65,8 @@ export function Settings({ pocket, onAudit }: SettingsProps) {
       db.occasions.clear(),
       db.occasionExpenses.clear(),
       db.prepayments.clear(),
+      db.loans.clear(),
+      db.assets.clear(),
       db.syncQueue.clear(),
       db.syncConflicts.clear()
     ]);
@@ -88,6 +91,9 @@ export function Settings({ pocket, onAudit }: SettingsProps) {
 
   return (
     <div className="space-y-5">
+      {/* Supabase Sync */}
+      <SupabaseSettings />
+
       {/* Google Sheets Sync */}
       <Card>
         <CardHeader>
@@ -319,7 +325,7 @@ export function Settings({ pocket, onAudit }: SettingsProps) {
         <CardContent className="pt-0 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-surface-600">Version</span>
-            <span className="font-mono text-surface-900">1.0.0</span>
+            <span className="font-mono text-surface-900">1.1.0</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-surface-600">Storage</span>

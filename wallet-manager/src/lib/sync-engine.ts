@@ -1,5 +1,5 @@
-import { db } from './db';
-import { batchWriteToSheets, readAllFromSheets } from './sheets-api';
+﻿import { db } from "./db";
+import { batchWriteToSheets, readAllFromSheets } from "./sheets-api";
 import type {
   Transaction,
   Friend,
@@ -10,9 +10,11 @@ import type {
   Settings,
   SyncQueueItem,
   SyncEntity,
-  DenominationKey
-} from '../types';
-import { DENOMINATIONS } from './denomination';
+  DenominationKey,
+  Loan,
+  Asset
+} from "../types";
+import { DENOMINATIONS } from "./denomination";
 
 const SYNC_INTERVAL = 30_000; // 30 seconds
 const BATCH_SIZE = 50;
@@ -26,7 +28,7 @@ export interface SyncStatus {
 
 let syncTimer: ReturnType<typeof setInterval> | null = null;
 let isSyncing = false;
-let spreadsheetId = '';
+let spreadsheetId = "";
 let statusCallback: ((status: SyncStatus) => void) | null = null;
 let lastError: string | null = null;
 
@@ -39,7 +41,7 @@ export function setSpreadsheetId(id: string): void {
 }
 
 async function getLastSyncTime(): Promise<number | null> {
-  const row = await db.settings.get('lastFullSync');
+  const row = await db.settings.get("lastFullSync");
   return row ? Number(row.value) || null : null;
 }
 
@@ -77,11 +79,11 @@ export async function performFullSync(): Promise<void> {
   try {
     await pushLocalChanges();
     await pullRemoteChanges();
-    await db.settings.put({ key: 'lastFullSync', value: String(Date.now()), updatedAt: Date.now() });
+    await db.settings.put({ key: "lastFullSync", value: String(Date.now()), updatedAt: Date.now() });
     lastError = null;
   } catch (err) {
-    lastError = err instanceof Error ? err.message : 'Sync failed';
-    console.error('Sync failed:', err);
+    lastError = err instanceof Error ? err.message : "Sync failed";
+    console.error("Sync failed:", err);
   } finally {
     isSyncing = false;
     await emit();
@@ -89,7 +91,7 @@ export async function performFullSync(): Promise<void> {
 }
 
 async function pushLocalChanges(): Promise<void> {
-  const pending = await db.syncQueue.orderBy('createdAt').limit(BATCH_SIZE).toArray();
+  const pending = await db.syncQueue.orderBy("createdAt").limit(BATCH_SIZE).toArray();
   if (pending.length === 0) return;
 
   const grouped: Record<string, SyncQueueItem[]> = {};
@@ -121,43 +123,47 @@ async function pushEntityChanges(entity: SyncEntity, _items: SyncQueueItem[]): P
   const payload: Parameters<typeof batchWriteToSheets>[1] = {};
 
   switch (entity) {
-    case 'transactions': {
+    case "transactions": {
       payload.transactions = await db.transactions.toArray();
       break;
     }
-    case 'friends': {
+    case "friends": {
       payload.friends = await db.friends.toArray();
       break;
     }
-    case 'occasions': {
+    case "occasions": {
       payload.occasions = await db.occasions.toArray();
       break;
     }
-    case 'occasionExpenses': {
+    case "occasionExpenses": {
       payload.occasionExpenses = await db.occasionExpenses.toArray();
       break;
     }
-    case 'prepayments': {
+    case "prepayments": {
       payload.prepayments = await db.prepayments.toArray();
       break;
     }
-    case 'pocketInventory': {
+    case "assets": {
+      payload.assets = await db.assets.toArray();
+      break;
+    }
+    case "pocketInventory": {
       const rows = await db.pocketInventory.toArray();
       const pocket: PocketInventory = {};
       for (const { denomination, count } of rows) pocket[denomination] = count;
       payload.pocketInventory = pocket;
       break;
     }
-    case 'settings': {
+    case "settings": {
       // Never push device-local secrets or sync bookkeeping to the sheet.
       const LOCAL_ONLY = new Set([
-        'spreadsheetId',
-        'pinHash',
-        'pinSalt',
-        'encryptedAccessToken',
-        'encryptedRefreshToken',
-        'tokenExpiresAt',
-        'lastFullSync'
+        "spreadsheetId",
+        "pinHash",
+        "pinSalt",
+        "encryptedAccessToken",
+        "encryptedRefreshToken",
+        "tokenExpiresAt",
+        "lastFullSync"
       ]);
       payload.settings = (await db.settings.toArray()).filter(s => !LOCAL_ONLY.has(s.key));
       break;
@@ -171,16 +177,17 @@ async function pullRemoteChanges(): Promise<void> {
   const lastSync = (await getLastSyncTime()) || 0;
   const remote = await readAllFromSheets(spreadsheetId);
 
-  await mergeCollection<Transaction>(remote.transactions, 'transactions', lastSync);
-  await mergeCollection<Friend>(remote.friends, 'friends', lastSync);
-  await mergeCollection<Occasion>(remote.occasions, 'occasions', lastSync);
-  await mergeCollection<OccasionExpense>(remote.occasionExpenses, 'occasionExpenses', lastSync);
-  await mergeCollection<Prepayment>(remote.prepayments, 'prepayments', lastSync);
+  await mergeCollection<Transaction>(remote.transactions, "transactions", lastSync);
+  await mergeCollection<Friend>(remote.friends, "friends", lastSync);
+  await mergeCollection<Occasion>(remote.occasions, "occasions", lastSync);
+  await mergeCollection<OccasionExpense>(remote.occasionExpenses, "occasionExpenses", lastSync);
+  await mergeCollection<Prepayment>(remote.prepayments, "prepayments", lastSync);
+  await mergeCollection<Asset>(remote.assets || [], "assets", lastSync);
   await mergePocketInventory(remote.pocketInventory);
   await mergeSettings(remote.settings);
 }
 
-type CollectionName = 'transactions' | 'friends' | 'occasions' | 'occasionExpenses' | 'prepayments';
+type CollectionName = "transactions" | "friends" | "occasions" | "occasionExpenses" | "prepayments" | "assets";
 
 export async function mergeCollection<T extends { id: string; syncedAt?: number; deletedAt?: number }>(
   remoteRows: T[],
@@ -238,16 +245,16 @@ async function mergeSettings(remote: Settings[]): Promise<void> {
   }
 }
 
-// ── Queue helpers used by the data hooks ────────────────────────────────────
+// Queue helpers used by the data hooks
 
 export async function queueCreate(entity: SyncEntity, entityId: string, payload: Record<string, unknown>): Promise<void> {
-  await db.syncQueue.add({ entity, entityId, action: 'CREATE', payload, retries: 0, createdAt: Date.now() });
+  await db.syncQueue.add({ entity, entityId, action: "CREATE", payload, retries: 0, createdAt: Date.now() });
 }
 
 export async function queueUpdate(entity: SyncEntity, entityId: string, payload: Record<string, unknown>): Promise<void> {
-  await db.syncQueue.add({ entity, entityId, action: 'UPDATE', payload, retries: 0, createdAt: Date.now() });
+  await db.syncQueue.add({ entity, entityId, action: "UPDATE", payload, retries: 0, createdAt: Date.now() });
 }
 
 export async function queueDelete(entity: SyncEntity, entityId: string): Promise<void> {
-  await db.syncQueue.add({ entity, entityId, action: 'DELETE', payload: {}, retries: 0, createdAt: Date.now() });
+  await db.syncQueue.add({ entity, entityId, action: "DELETE", payload: {}, retries: 0, createdAt: Date.now() });
 }

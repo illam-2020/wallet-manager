@@ -1,4 +1,4 @@
-// LKR Denominations
+﻿// LKR Denominations
 export type DenominationKey =
   | 1 | 2 | 5 | 10
   | 20 | 50 | 100 | 500
@@ -20,22 +20,44 @@ export const EMPTY_POCKET: PocketInventory = {
 };
 
 // Transaction Types
-export type TransactionType = 'INCOME' | 'EXPENSE';
-export type PaymentMethod = 'CASH' | 'BANK' | 'CARD' | 'ONLINE';
+export type TransactionType = "INCOME" | "EXPENSE";
+export type PaymentMethod = "CASH" | "BANK" | "CARD" | "ONLINE";
 
 export const CATEGORIES = [
-  'Badminton',
-  'Outing',
-  'Food',
-  'Transport',
-  'Bills',
-  'Gifts',
-  'Personal',
-  'Friend Repayment',
-  'Other'
+  "Badminton",
+  "Outing",
+  "Food",
+  "Transport",
+  "Bills",
+  "Gifts",
+  "Personal",
+  "Friend Repayment",
+  "Loan Given",
+  "Loan Received",
+  "Loan Repaid",
+  "Loan Repayment",
+  "Other"
 ] as const;
 
 export type Category = typeof CATEGORIES[number];
+
+// Debt/Loan types
+export type LoanDirection = "given" | "received"; // given = you lent money, received = you borrowed
+
+export interface Loan {
+  id: string;
+  friendId: string;
+  direction: LoanDirection;
+  amount: number;
+  repaidAmount: number;
+  date: string; // ISO string
+  occasionId?: string; // Optional link to occasion
+  note: string;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt?: number;
+  syncedAt?: number;
+}
 
 export interface Transaction {
   id: string;
@@ -79,7 +101,7 @@ export interface Occasion {
 export interface OccasionExpense {
   id: string;
   occasionId: string;
-  paidBy: string; // Friend ID or 'USER'
+  paidBy: string; // Friend ID or "USER"
   amount: number;
   splitAmong: string[]; // Friend IDs
   description: string;
@@ -88,6 +110,7 @@ export interface OccasionExpense {
   deletedAt?: number;
   createdAt: number;
   updatedAt: number;
+  customSplits?: Record<string, number>; // friendId -> amount (for custom splits)
 }
 
 export interface Prepayment {
@@ -110,16 +133,17 @@ export interface Settings {
 }
 
 // Sync Types
-export type SyncAction = 'CREATE' | 'UPDATE' | 'DELETE';
+export type SyncAction = "CREATE" | "UPDATE" | "DELETE";
 
 export type SyncEntity =
-  | 'transactions'
-  | 'friends'
-  | 'occasions'
-  | 'occasionExpenses'
-  | 'prepayments'
-  | 'pocketInventory'
-  | 'settings';
+  | "transactions"
+  | "friends"
+  | "occasions"
+  | "occasionExpenses"
+  | "prepayments"
+  | "assets"
+  | "pocketInventory"
+  | "settings";
 
 export interface SyncQueueItem {
   id?: number;
@@ -158,8 +182,8 @@ export interface OccasionBalance {
 }
 
 export interface Settlement {
-  from: string; // Friend ID who pays ('USER' for you)
-  to: string;   // Friend ID who receives ('USER' for you)
+  from: string; // Friend ID who pays ("USER" for you)
+  to: string;   // Friend ID who receives ("USER" for you)
   amount: number;
 }
 
@@ -174,11 +198,11 @@ export interface SheetConfig {
 }
 
 // UI State
-export type ViewMode = 'dashboard' | 'pocket' | 'split' | 'analytics' | 'settings';
+export type ViewMode = "dashboard" | "pocket" | "split" | "analytics" | "financial-overview" | "settings";
 
 export interface Toast {
   id: string;
-  type: 'success' | 'error' | 'info';
+  type: "success" | "error" | "info";
   message: string;
   duration?: number;
 }
@@ -195,4 +219,30 @@ export interface OptimalPaymentResult {
   receive: PocketInventory;
   netGiven: number;
   canPayExact: boolean;
+}
+
+// Asset Types (Feature 2)
+export type AssetType = "bank" | "investment" | "property" | "vehicle" | "gold" | "crypto" | "other";
+
+export const ASSET_TYPES: { value: AssetType; label: string; icon: string }[] = [
+  { value: "bank", label: "Bank Account", icon: "🏦" },
+  { value: "investment", label: "Investment", icon: "📈" },
+  { value: "property", label: "Property", icon: "🏠" },
+  { value: "vehicle", label: "Vehicle", icon: "🚗" },
+  { value: "gold", label: "Gold/Precious Metals", icon: "🥇" },
+  { value: "crypto", label: "Cryptocurrency", icon: "₿" },
+  { value: "other", label: "Other", icon: "📦" }
+];
+
+export interface Asset {
+  id: string;
+  name: string;
+  type: AssetType;
+  value: number;
+  institution?: string;
+  note?: string;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt?: number;
+  syncedAt?: number;
 }

@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { db } from '../lib/db';
+﻿import { useState, useEffect, useCallback } from "react";
+import { db } from "../lib/db";
 import type {
   Transaction,
   Friend,
@@ -9,11 +9,12 @@ import type {
   PocketInventory,
   Settings,
   DenominationKey,
-  SyncQueueItem
-} from '../types';
-import { DENOMINATIONS } from '../lib/denomination';
-import { generateId } from '../lib/utils';
-import { queueCreate, queueUpdate, queueDelete } from '../lib/sync-engine';
+  SyncQueueItem,
+  Asset
+} from "../types";
+import { DENOMINATIONS } from "../lib/denomination";
+import { generateId } from "../lib/utils";
+import { queueCreate, queueUpdate, queueDelete } from "../lib/sync-engine";
 
 // Transaction hooks
 export function useTransactions() {
@@ -22,7 +23,7 @@ export function useTransactions() {
 
   useEffect(() => {
     const load = async () => {
-      const data = await db.transactions.where('deletedAt').equals(0).toArray();
+      const data = await db.transactions.where("deletedAt").equals(0).toArray();
       // Newest first (ISO date, then creation order as a tie-breaker).
       data.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
       setTransactions(data);
@@ -31,7 +32,7 @@ export function useTransactions() {
     load();
   }, []);
 
-  const addTransaction = useCallback(async (tx: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'syncedAt' | 'deletedAt'>) => {
+  const addTransaction = useCallback(async (tx: Omit<Transaction, "id" | "createdAt" | "updatedAt" | "syncedAt" | "deletedAt">) => {
     const newTx: Transaction = {
       ...tx,
       id: generateId(),
@@ -41,20 +42,20 @@ export function useTransactions() {
       deletedAt: 0
     };
     await db.transactions.add(newTx);
-    await queueCreate('transactions', newTx.id, newTx as unknown as Record<string, unknown>);
+    await queueCreate("transactions", newTx.id, newTx as unknown as Record<string, unknown>);
     setTransactions(prev => [newTx, ...prev]);
     return newTx;
   }, []);
 
   const updateTransaction = useCallback(async (id: string, updates: Partial<Transaction>) => {
     await db.transactions.update(id, { ...updates, updatedAt: Date.now() });
-    await queueUpdate('transactions', id, updates as unknown as Record<string, unknown>);
+    await queueUpdate("transactions", id, updates as unknown as Record<string, unknown>);
     setTransactions(prev => prev.map(t => t.id === id ? { ...t, ...updates, updatedAt: Date.now() } : t));
   }, []);
 
   const deleteTransaction = useCallback(async (id: string) => {
     await db.transactions.update(id, { deletedAt: Date.now(), updatedAt: Date.now() });
-    await queueDelete('transactions', id);
+    await queueDelete("transactions", id);
     setTransactions(prev => prev.filter(t => t.id !== id));
   }, []);
 
@@ -69,16 +70,16 @@ export function useFriends() {
   useEffect(() => {
     const load = async () => {
       const data = await db.friends
-        .where('deletedAt')
+        .where("deletedAt")
         .equals(0)
-        .sortBy('name');
+        .sortBy("name");
       setFriends(data);
       setLoading(false);
     };
     load();
   }, []);
 
-  const addFriend = useCallback(async (friend: Omit<Friend, 'id' | 'createdAt' | 'updatedAt' | 'syncedAt' | 'deletedAt'>) => {
+  const addFriend = useCallback(async (friend: Omit<Friend, "id" | "createdAt" | "updatedAt" | "syncedAt" | "deletedAt">) => {
     const newFriend: Friend = {
       ...friend,
       id: generateId(),
@@ -88,20 +89,20 @@ export function useFriends() {
       deletedAt: 0
     };
     await db.friends.add(newFriend);
-    await queueCreate('friends', newFriend.id, newFriend as unknown as Record<string, unknown>);
+    await queueCreate("friends", newFriend.id, newFriend as unknown as Record<string, unknown>);
     setFriends(prev => [...prev, newFriend].sort((a, b) => a.name.localeCompare(b.name)));
     return newFriend;
   }, []);
 
   const updateFriend = useCallback(async (id: string, updates: Partial<Friend>) => {
     await db.friends.update(id, { ...updates, updatedAt: Date.now() });
-    await queueUpdate('friends', id, updates as unknown as Record<string, unknown>);
+    await queueUpdate("friends", id, updates as unknown as Record<string, unknown>);
     setFriends(prev => prev.map(f => f.id === id ? { ...f, ...updates, updatedAt: Date.now() } : f));
   }, []);
 
   const deleteFriend = useCallback(async (id: string) => {
     await db.friends.update(id, { deletedAt: Date.now(), updatedAt: Date.now() });
-    await queueDelete('friends', id);
+    await queueDelete("friends", id);
     setFriends(prev => prev.filter(f => f.id !== id));
   }, []);
 
@@ -116,17 +117,17 @@ export function useOccasions() {
   useEffect(() => {
     const load = async () => {
       const data = await db.occasions
-        .where('deletedAt')
+        .where("deletedAt")
         .equals(0)
         .reverse()
-        .sortBy('date');
+        .sortBy("date");
       setOccasions(data);
       setLoading(false);
     };
     load();
   }, []);
 
-  const addOccasion = useCallback(async (occasion: Omit<Occasion, 'id' | 'createdAt' | 'updatedAt' | 'syncedAt' | 'deletedAt'>) => {
+  const addOccasion = useCallback(async (occasion: Omit<Occasion, "id" | "createdAt" | "updatedAt" | "syncedAt" | "deletedAt">) => {
     const newOccasion: Occasion = {
       ...occasion,
       id: generateId(),
@@ -136,24 +137,44 @@ export function useOccasions() {
       deletedAt: 0
     };
     await db.occasions.add(newOccasion);
-    await queueCreate('occasions', newOccasion.id, newOccasion as unknown as Record<string, unknown>);
+    await queueCreate("occasions", newOccasion.id, newOccasion as unknown as Record<string, unknown>);
     setOccasions(prev => [newOccasion, ...prev]);
     return newOccasion;
   }, []);
 
   const updateOccasion = useCallback(async (id: string, updates: Partial<Occasion>) => {
     await db.occasions.update(id, { ...updates, updatedAt: Date.now() });
-    await queueUpdate('occasions', id, updates as unknown as Record<string, unknown>);
+    await queueUpdate("occasions", id, updates as unknown as Record<string, unknown>);
     setOccasions(prev => prev.map(o => o.id === id ? { ...o, ...updates, updatedAt: Date.now() } : o));
   }, []);
 
   const deleteOccasion = useCallback(async (id: string) => {
     await db.occasions.update(id, { deletedAt: Date.now(), updatedAt: Date.now() });
-    await queueDelete('occasions', id);
+    await queueDelete("occasions", id);
     setOccasions(prev => prev.filter(o => o.id !== id));
   }, []);
 
-  return { occasions, loading, addOccasion, updateOccasion, deleteOccasion };
+  // Cascade delete: removes the occasion plus its expenses and prepayments.
+  const deleteOccasionWithData = useCallback(async (id: string) => {
+    const now = Date.now();
+    const expenses = await db.occasionExpenses.where("occasionId").equals(id).toArray();
+    for (const expense of expenses) {
+      await db.occasionExpenses.update(expense.id, { deletedAt: now, updatedAt: now });
+      await queueDelete("occasionExpenses", expense.id);
+    }
+
+    const prepayments = await db.prepayments.where("occasionId").equals(id).toArray();
+    for (const prepayment of prepayments) {
+      await db.prepayments.update(prepayment.id, { deletedAt: now, updatedAt: now });
+      await queueDelete("prepayments", prepayment.id);
+    }
+
+    await db.occasions.update(id, { deletedAt: now, updatedAt: now });
+    await queueDelete("occasions", id);
+    setOccasions(prev => prev.filter(o => o.id !== id));
+  }, []);
+
+  return { occasions, loading, addOccasion, updateOccasion, deleteOccasion, deleteOccasionWithData };
 }
 
 // Occasion Expense hooks
@@ -163,18 +184,18 @@ export function useOccasionExpenses(occasionId?: string) {
 
   useEffect(() => {
     const load = async () => {
-      let query = db.occasionExpenses.where('deletedAt').equals(0);
+      let query = db.occasionExpenses.where("deletedAt").equals(0);
       if (occasionId) {
         query = query.filter(e => e.occasionId === occasionId);
       }
-      const data = await query.reverse().sortBy('date');
+      const data = await query.reverse().sortBy("date");
       setExpenses(data);
       setLoading(false);
     };
     load();
   }, [occasionId]);
 
-  const addExpense = useCallback(async (expense: Omit<OccasionExpense, 'id' | 'createdAt' | 'updatedAt' | 'syncedAt' | 'deletedAt'>) => {
+  const addExpense = useCallback(async (expense: Omit<OccasionExpense, "id" | "createdAt" | "updatedAt" | "syncedAt" | "deletedAt">) => {
     const newExpense: OccasionExpense = {
       ...expense,
       id: generateId(),
@@ -184,20 +205,20 @@ export function useOccasionExpenses(occasionId?: string) {
       deletedAt: 0
     };
     await db.occasionExpenses.add(newExpense);
-    await queueCreate('occasionExpenses', newExpense.id, newExpense as unknown as Record<string, unknown>);
+    await queueCreate("occasionExpenses", newExpense.id, newExpense as unknown as Record<string, unknown>);
     setExpenses(prev => [newExpense, ...prev]);
     return newExpense;
   }, []);
 
   const updateExpense = useCallback(async (id: string, updates: Partial<OccasionExpense>) => {
     await db.occasionExpenses.update(id, { ...updates, updatedAt: Date.now() });
-    await queueUpdate('occasionExpenses', id, updates as unknown as Record<string, unknown>);
+    await queueUpdate("occasionExpenses", id, updates as unknown as Record<string, unknown>);
     setExpenses(prev => prev.map(e => e.id === id ? { ...e, ...updates, updatedAt: Date.now() } : e));
   }, []);
 
   const deleteExpense = useCallback(async (id: string) => {
     await db.occasionExpenses.update(id, { deletedAt: Date.now(), updatedAt: Date.now() });
-    await queueDelete('occasionExpenses', id);
+    await queueDelete("occasionExpenses", id);
     setExpenses(prev => prev.filter(e => e.id !== id));
   }, []);
 
@@ -211,18 +232,18 @@ export function usePrepayments(occasionId?: string) {
 
   useEffect(() => {
     const load = async () => {
-      let query = db.prepayments.where('deletedAt').equals(0);
+      let query = db.prepayments.where("deletedAt").equals(0);
       if (occasionId) {
         query = query.filter(p => p.occasionId === occasionId);
       }
-      const data = await query.reverse().sortBy('date');
+      const data = await query.reverse().sortBy("date");
       setPrepayments(data);
       setLoading(false);
     };
     load();
   }, [occasionId]);
 
-  const addPrepayment = useCallback(async (prepayment: Omit<Prepayment, 'id' | 'createdAt' | 'updatedAt' | 'syncedAt' | 'deletedAt'>) => {
+  const addPrepayment = useCallback(async (prepayment: Omit<Prepayment, "id" | "createdAt" | "updatedAt" | "syncedAt" | "deletedAt">) => {
     const newPrepayment: Prepayment = {
       ...prepayment,
       id: generateId(),
@@ -232,20 +253,20 @@ export function usePrepayments(occasionId?: string) {
       deletedAt: 0
     };
     await db.prepayments.add(newPrepayment);
-    await queueCreate('prepayments', newPrepayment.id, newPrepayment as unknown as Record<string, unknown>);
+    await queueCreate("prepayments", newPrepayment.id, newPrepayment as unknown as Record<string, unknown>);
     setPrepayments(prev => [newPrepayment, ...prev]);
     return newPrepayment;
   }, []);
 
   const updatePrepayment = useCallback(async (id: string, updates: Partial<Prepayment>) => {
     await db.prepayments.update(id, { ...updates, updatedAt: Date.now() });
-    await queueUpdate('prepayments', id, updates as unknown as Record<string, unknown>);
+    await queueUpdate("prepayments", id, updates as unknown as Record<string, unknown>);
     setPrepayments(prev => prev.map(p => p.id === id ? { ...p, ...updates, updatedAt: Date.now() } : p));
   }, []);
 
   const deletePrepayment = useCallback(async (id: string) => {
     await db.prepayments.update(id, { deletedAt: Date.now(), updatedAt: Date.now() });
-    await queueDelete('prepayments', id);
+    await queueDelete("prepayments", id);
     setPrepayments(prev => prev.filter(p => p.id !== id));
   }, []);
 
@@ -273,7 +294,7 @@ export function usePocketInventory() {
   const updateDenomination = useCallback(async (denomination: number, count: number) => {
     const value = Math.max(0, count);
     await db.pocketInventory.put({ denomination: denomination as DenominationKey, count: value });
-    await queueUpdate('pocketInventory', String(denomination), { denomination, count: value } as unknown as Record<string, unknown>);
+    await queueUpdate("pocketInventory", String(denomination), { denomination, count: value } as unknown as Record<string, unknown>);
     setPocket(prev => ({ ...prev, [denomination]: value }));
   }, []);
 
@@ -284,13 +305,61 @@ export function usePocketInventory() {
         count
       }))
     );
-    await queueUpdate('pocketInventory', 'all', newPocket as unknown as Record<string, unknown>);
+    await queueUpdate("pocketInventory", "all", newPocket as unknown as Record<string, unknown>);
     setPocket(newPocket);
   }, []);
 
   const total = Object.entries(pocket).reduce((sum, [denom, count]) => sum + Number(denom) * count, 0);
 
   return { pocket, loading, total, updateDenomination, setPocketInventory };
+}
+
+// Asset hooks (Feature 2)
+export function useAssets() {
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const load = async () => {
+      const data = await db.assets.where("deletedAt").equals(0).toArray();
+      // Sort by type then name
+      data.sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
+      setAssets(data);
+      setLoading(false);
+    };
+    load();
+  }, []);
+
+  const addAsset = useCallback(async (asset: Omit<Asset, "id" | "createdAt" | "updatedAt" | "syncedAt" | "deletedAt">) => {
+    const newAsset: Asset = {
+      ...asset,
+      id: generateId(),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      syncedAt: 0,
+      deletedAt: 0
+    };
+    await db.assets.add(newAsset);
+    await queueCreate("assets", newAsset.id, newAsset as unknown as Record<string, unknown>);
+    setAssets(prev => [...prev, newAsset].sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name)));
+    return newAsset;
+  }, []);
+
+  const updateAsset = useCallback(async (id: string, updates: Partial<Asset>) => {
+    await db.assets.update(id, { ...updates, updatedAt: Date.now() });
+    await queueUpdate("assets", id, updates as unknown as Record<string, unknown>);
+    setAssets(prev => prev.map(a => a.id === id ? { ...a, ...updates, updatedAt: Date.now() } : a));
+  }, []);
+
+  const deleteAsset = useCallback(async (id: string) => {
+    await db.assets.update(id, { deletedAt: Date.now(), updatedAt: Date.now() });
+    await queueDelete("assets", id);
+    setAssets(prev => prev.filter(a => a.id !== id));
+  }, []);
+
+  const totalValue = assets.reduce((sum, a) => sum + a.value, 0);
+
+  return { assets, loading, totalValue, addAsset, updateAsset, deleteAsset };
 }
 
 // Settings hooks
@@ -315,7 +384,7 @@ export function useSettings() {
 
   const setSetting = useCallback(async (key: string, value: string) => {
     await db.settings.put({ key, value, updatedAt: Date.now() });
-    await queueUpdate('settings', key, { key, value } as unknown as Record<string, unknown>);
+    await queueUpdate("settings", key, { key, value } as unknown as Record<string, unknown>);
     setSettings(prev => ({ ...prev, [key]: value }));
   }, []);
 
@@ -329,7 +398,7 @@ export function useSyncQueue() {
 
   useEffect(() => {
     const load = async () => {
-      const data = await db.syncQueue.orderBy('createdAt').toArray();
+      const data = await db.syncQueue.orderBy("createdAt").toArray();
       setQueue(data);
       setLoading(false);
     };
@@ -337,7 +406,7 @@ export function useSyncQueue() {
   }, []);
 
   const retryFailed = useCallback(async () => {
-    const failed = await db.syncQueue.where('retries').above(0).toArray();
+    const failed = await db.syncQueue.where("retries").above(0).toArray();
     for (const item of failed) {
       await db.syncQueue.update(item.id!, { retries: 0 });
     }

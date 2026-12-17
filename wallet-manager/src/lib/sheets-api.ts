@@ -1,4 +1,4 @@
-import { gapi } from 'gapi-script';
+﻿import { gapi } from "gapi-script";
 import type {
   Transaction,
   Friend,
@@ -8,50 +8,55 @@ import type {
   PocketInventory,
   DenominationKey,
   Settings,
-  Category
-} from '../types';
-import { DENOMINATIONS } from './denomination';
+  Category,
+  Asset
+} from "../types";
+import { DENOMINATIONS } from "./denomination";
 
-const SCOPES = 'https://www.googleapis.com/auth/spreadsheets';
-const DISCOVERY_DOC = 'https://sheets.googleapis.com/$discovery/rest?version=v4';
+const SCOPES = "https://www.googleapis.com/auth/spreadsheets";
+const DISCOVERY_DOC = "https://sheets.googleapis.com/$discovery/rest?version=v4";
 
 // Sheet tab names and headers
 export const SHEET_TABS = {
-  transactions: 'Transactions',
-  friends: 'Friends',
-  occasions: 'Occasions',
-  occasionExpenses: 'OccasionExpenses',
-  prepayments: 'Prepayments',
-  pocketInventory: 'PocketInventory',
-  settings: 'Settings',
-  syncLog: 'SyncLog'
+  transactions: "Transactions",
+  friends: "Friends",
+  occasions: "Occasions",
+  occasionExpenses: "OccasionExpenses",
+  prepayments: "Prepayments",
+  assets: "Assets",
+  pocketInventory: "PocketInventory",
+  settings: "Settings",
+  syncLog: "SyncLog"
 } as const;
 
 export const SHEET_HEADERS: Record<string, string[]> = {
   [SHEET_TABS.transactions]: [
-    'id', 'date', 'type', 'amount', 'category', 'paymentMethod',
-    'friendId', 'occasionId', 'note', 'denominationsJson', 'syncedAt', 'deletedAt'
+    "id", "date", "type", "amount", "category", "paymentMethod",
+    "friendId", "occasionId", "note", "denominationsJson", "syncedAt", "deletedAt"
   ],
   [SHEET_TABS.friends]: [
-    'id', 'name', 'phone', 'avatarUrl', 'createdAt', 'deletedAt'
+    "id", "name", "phone", "avatarUrl", "createdAt", "deletedAt"
   ],
   [SHEET_TABS.occasions]: [
-    'id', 'title', 'date', 'memberIdsJson', 'createdAt', 'deletedAt'
+    "id", "title", "date", "memberIdsJson", "createdAt", "deletedAt"
   ],
   [SHEET_TABS.occasionExpenses]: [
-    'id', 'occasionId', 'paidBy', 'amount', 'splitAmongJson', 'description', 'date', 'syncedAt', 'deletedAt'
+    "id", "occasionId", "paidBy", "amount", "splitAmongJson", "description", "date", "syncedAt", "deletedAt"
   ],
   [SHEET_TABS.prepayments]: [
-    'id', 'occasionId', 'friendId', 'amount', 'date', 'note', 'syncedAt', 'deletedAt'
+    "id", "occasionId", "friendId", "amount", "date", "note", "syncedAt", "deletedAt"
+  ],
+  [SHEET_TABS.assets]: [
+    "id", "name", "type", "value", "institution", "note", "createdAt", "deletedAt"
   ],
   [SHEET_TABS.pocketInventory]: [
-    'denomination', 'count'
+    "denomination", "count"
   ],
   [SHEET_TABS.settings]: [
-    'key', 'value'
+    "key", "value"
   ],
   [SHEET_TABS.syncLog]: [
-    'id', 'entity', 'entityId', 'action', 'timestamp', 'status'
+    "id", "entity", "entityId", "action", "timestamp", "status"
   ]
 };
 
@@ -65,10 +70,10 @@ export async function initGapi(clientId: string): Promise<void> {
   if (isInitialized) return;
   
   await new Promise<void>((resolve, reject) => {
-    gapi.load('client:auth2', async () => {
+    gapi.load("client:auth2", async () => {
       try {
         await gapi.client.init({
-          apiKey: '', // Not needed for OAuth
+          apiKey: "", // Not needed for OAuth
           clientId,
           discoveryDocs: [DISCOVERY_DOC],
           scope: SCOPES
@@ -86,14 +91,14 @@ export async function initGapi(clientId: string): Promise<void> {
  * Sign in user and get tokens
  */
 export async function signIn(): Promise<{ accessToken: string; refreshToken: string; expiresAt: number } | null> {
-  if (!isInitialized) throw new Error('GAPI not initialized');
+  if (!isInitialized) throw new Error("GAPI not initialized");
   
   const authInstance = gapi.auth2.getAuthInstance();
   if (!authInstance.isSignedIn.get()) {
     try {
       await authInstance.signIn();
     } catch (error) {
-      console.error('Sign in failed:', error);
+      console.error("Sign in failed:", error);
       return null;
     }
   }
@@ -105,7 +110,7 @@ export async function signIn(): Promise<{ accessToken: string; refreshToken: str
   
   return {
     accessToken: authResponse.access_token,
-    refreshToken: authResponse.refresh_token || '',
+    refreshToken: authResponse.refresh_token || "",
     expiresAt: Date.now() + (authResponse.expires_in * 1000)
   };
 }
@@ -138,16 +143,19 @@ export function getAccessToken(): string | null {
 /**
  * Create a new spreadsheet with all tabs and headers
  */
-export async function createSpreadsheet(title: string = 'LKR Wallet Manager'): Promise<string> {
+export async function createSpreadsheet(title: string = "LKR Wallet Manager"): Promise<string> {
+  // Build sheets array separately to avoid nested parentheses parsing issues
+  const sheets = Object.values(SHEET_TABS).map((tabName, index) => ({
+    properties: {
+      title: tabName,
+      sheetId: index,
+      gridProperties: { rowCount: 1000, columnCount: 20 }
+    }
+  }));
+
   const response = await gapi.client.sheets.spreadsheets.create({
     properties: { title },
-    sheets: Object.values(SHEET_TABS).map((tabName, index) => ({
-      properties: {
-        title: tabName,
-        sheetId: index,
-        gridProperties: { rowCount: 1000, columnCount: 20 }
-      }
-    }))
+    sheets
   });
   
   const spreadsheetId = response.result.spreadsheetId!;
@@ -158,7 +166,7 @@ export async function createSpreadsheet(title: string = 'LKR Wallet Manager'): P
       rows: [{
         values: headers.map(h => ({ userEnteredValue: { stringValue: h } }))
       }],
-      fields: 'userEnteredValue',
+      fields: "userEnteredValue",
       start: { sheetName: tabName, rowIndex: 0, columnIndex: 0 }
     }
   }));
@@ -179,7 +187,7 @@ export async function createSpreadsheet(title: string = 'LKR Wallet Manager'): P
   await gapi.client.sheets.spreadsheets.values.update({
     spreadsheetId,
     range: `${SHEET_TABS.pocketInventory}!A2`,
-    valueInputOption: 'USER_ENTERED',
+    valueInputOption: "USER_ENTERED",
     resource: { values: pocketRows.map(r => r.values.map(v => v.userEnteredValue.numberValue)) }
   });
   
@@ -193,6 +201,9 @@ export async function createSpreadsheet(title: string = 'LKR Wallet Manager'): P
  * Add data validation rules to sheets
  */
 async function addDataValidations(spreadsheetId: string): Promise<void> {
+  const paymentMethods = ["CASH", "BANK", "CARD", "ONLINE"].map(v => ({ userEnteredValue: v }));
+  const categories = ["Badminton", "Outing", "Food", "Transport", "Bills", "Gifts", "Personal", "Friend Repayment", "Other"].map(v => ({ userEnteredValue: v }));
+  
   const requests = [
     // Transaction type validation
     {
@@ -205,7 +216,7 @@ async function addDataValidations(spreadsheetId: string): Promise<void> {
           endColumnIndex: 3
         },
         rule: {
-          condition: { type: 'ONE_OF_LIST', values: [{ userEnteredValue: 'INCOME' }, { userEnteredValue: 'EXPENSE' }] },
+          condition: { type: "ONE_OF_LIST", values: [{ userEnteredValue: "INCOME" }, { userEnteredValue: "EXPENSE" }] },
           strict: true,
           showCustomUi: true
         }
@@ -222,7 +233,7 @@ async function addDataValidations(spreadsheetId: string): Promise<void> {
           endColumnIndex: 6
         },
         rule: {
-          condition: { type: 'ONE_OF_LIST', values: ['CASH', 'BANK', 'CARD', 'ONLINE'].map(v => ({ userEnteredValue: v })) },
+          condition: { type: "ONE_OF_LIST", values: paymentMethods },
           strict: true,
           showCustomUi: true
         }
@@ -239,9 +250,7 @@ async function addDataValidations(spreadsheetId: string): Promise<void> {
           endColumnIndex: 5
         },
         rule: {
-          condition: { type: 'ONE_OF_LIST', values: [
-            'Badminton', 'Outing', 'Food', 'Transport', 'Bills', 'Gifts', 'Personal', 'Friend Repayment', 'Other'
-          ].map(v => ({ userEnteredValue: v })) },
+          condition: { type: "ONE_OF_LIST", values: categories },
           strict: true,
           showCustomUi: true
         }
@@ -263,8 +272,8 @@ function transactionToRow(t: Transaction): (string | number)[] {
     t.amount,
     t.category,
     t.paymentMethod,
-    t.friendId || '',
-    t.occasionId || '',
+    t.friendId || "",
+    t.occasionId || "",
     t.note,
     JSON.stringify(t.denominations || {}),
     t.syncedAt || 0,
@@ -276,8 +285,8 @@ function friendToRow(f: Friend): (string | number)[] {
   return [
     f.id,
     f.name,
-    f.phone || '',
-    f.avatarUrl || '',
+    f.phone || "",
+    f.avatarUrl || "",
     f.createdAt,
     f.deletedAt || 0
   ];
@@ -321,6 +330,19 @@ function prepaymentToRow(p: Prepayment): (string | number)[] {
   ];
 }
 
+function assetToRow(a: Asset): (string | number)[] {
+  return [
+    a.id,
+    a.name,
+    a.type,
+    a.value,
+    a.institution || "",
+    a.note || "",
+    a.createdAt,
+    a.deletedAt || 0
+  ];
+}
+
 function pocketToRows(pocket: PocketInventory): (string | number)[][] {
   return DENOMINATIONS.map(d => [d, pocket[d] || 0]);
 }
@@ -340,6 +362,7 @@ export async function batchWriteToSheets(
     occasions?: Occasion[];
     occasionExpenses?: OccasionExpense[];
     prepayments?: Prepayment[];
+    assets?: Asset[];
     pocketInventory?: PocketInventory;
     settings?: Settings[];
   }
@@ -381,6 +404,13 @@ export async function batchWriteToSheets(
     });
   }
   
+  if (entities.assets?.length) {
+    data.push({
+      range: `${SHEET_TABS.assets}!A2`,
+      values: entities.assets.map(assetToRow)
+    });
+  }
+  
   if (entities.pocketInventory) {
     data.push({
       range: `${SHEET_TABS.pocketInventory}!A2`,
@@ -399,7 +429,7 @@ export async function batchWriteToSheets(
   
   await gapi.client.sheets.spreadsheets.values.batchUpdate({
     spreadsheetId,
-    valueInputOption: 'USER_ENTERED',
+    valueInputOption: "USER_ENTERED",
     resource: { data }
   });
 }
@@ -413,6 +443,7 @@ export async function readAllFromSheets(spreadsheetId: string): Promise<{
   occasions: Occasion[];
   occasionExpenses: OccasionExpense[];
   prepayments: Prepayment[];
+  assets: Asset[];
   pocketInventory: PocketInventory;
   settings: Settings[];
 }> {
@@ -421,8 +452,8 @@ export async function readAllFromSheets(spreadsheetId: string): Promise<{
   const response = await gapi.client.sheets.spreadsheets.values.batchGet({
     spreadsheetId,
     ranges,
-    majorDimension: 'ROWS',
-    valueRenderOption: 'UNFORMATTED_VALUE'
+    majorDimension: "ROWS",
+    valueRenderOption: "UNFORMATTED_VALUE"
   });
   
   const valueRanges = response.result.valueRanges || [];
@@ -432,6 +463,7 @@ export async function readAllFromSheets(spreadsheetId: string): Promise<{
     occasions: [] as Occasion[],
     occasionExpenses: [] as OccasionExpense[],
     prepayments: [] as Prepayment[],
+    assets: [] as Asset[],
     pocketInventory: {} as PocketInventory,
     settings: [] as Settings[]
   };
@@ -440,7 +472,7 @@ export async function readAllFromSheets(spreadsheetId: string): Promise<{
     const rows = vr.values || [];
     if (rows.length <= 1) continue; // Only headers
     
-    const sheetName = vr.range?.split('!')[0] || '';
+    const sheetName = vr.range?.split("!")[0] || "";
     const dataRows = rows.slice(1); // Skip header
     
     switch (sheetName) {
@@ -458,6 +490,9 @@ export async function readAllFromSheets(spreadsheetId: string): Promise<{
         break;
       case SHEET_TABS.prepayments:
         result.prepayments = dataRows.map(rowToPrepayment);
+        break;
+      case SHEET_TABS.assets:
+        result.assets = dataRows.map(rowToAsset);
         break;
       case SHEET_TABS.pocketInventory:
         result.pocketInventory = dataRows.reduce((acc: PocketInventory, row: (string | number)[]) => {
@@ -484,12 +519,12 @@ function cell(row: (string | number)[], index: number): string | number | undefi
 }
 
 function str(value: string | number | undefined): string {
-  return value === undefined || value === null ? '' : String(value);
+  return value === undefined || value === null ? "" : String(value);
 }
 
 function optStr(value: string | number | undefined): string | undefined {
   const s = str(value);
-  return s === '' ? undefined : s;
+  return s === "" ? undefined : s;
 }
 
 function safeJson<T>(value: string | number | undefined, fallback: T): T {
@@ -506,10 +541,10 @@ function rowToTransaction(row: (string | number)[]): Transaction {
   return {
     id: str(cell(row, 0)),
     date: str(cell(row, 1)),
-    type: cell(row, 2) as 'INCOME' | 'EXPENSE',
+    type: cell(row, 2) as "INCOME" | "EXPENSE",
     amount: Number(cell(row, 3)) || 0,
     category: str(cell(row, 4)) as Category,
-    paymentMethod: cell(row, 5) as 'CASH' | 'BANK' | 'CARD' | 'ONLINE',
+    paymentMethod: cell(row, 5) as "CASH" | "BANK" | "CARD" | "ONLINE",
     friendId: optStr(cell(row, 6)),
     occasionId: optStr(cell(row, 7)),
     note: str(cell(row, 8)),
@@ -578,6 +613,21 @@ function rowToPrepayment(row: (string | number)[]): Prepayment {
   };
 }
 
+function rowToAsset(row: (string | number)[]): Asset {
+  return {
+    id: str(cell(row, 0)),
+    name: str(cell(row, 1)),
+    type: cell(row, 2) as Asset["type"],
+    value: Number(cell(row, 3)) || 0,
+    institution: optStr(cell(row, 4)),
+    note: optStr(cell(row, 5)),
+    createdAt: Number(cell(row, 6)) || 0,
+    updatedAt: 0,
+    deletedAt: Number(cell(row, 7)) || 0,
+    syncedAt: 0
+  };
+}
+
 function rowToSetting(row: (string | number)[]): Settings {
   return {
     key: str(cell(row, 0)),
@@ -597,8 +647,8 @@ export async function appendRow(
   await gapi.client.sheets.spreadsheets.values.append({
     spreadsheetId,
     range: `${tabName}!A:A`,
-    valueInputOption: 'USER_ENTERED',
-    insertDataOption: 'INSERT_ROWS',
+    valueInputOption: "USER_ENTERED",
+    insertDataOption: "INSERT_ROWS",
     resource: { values: [values] }
   });
 }
@@ -638,7 +688,7 @@ export async function updateRowById(
   await gapi.client.sheets.spreadsheets.values.update({
     spreadsheetId,
     range: `${tabName}!A${targetRow}`,
-    valueInputOption: 'USER_ENTERED',
+    valueInputOption: "USER_ENTERED",
     resource: { values: [values] }
   });
 }

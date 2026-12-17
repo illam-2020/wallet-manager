@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+﻿import { useState, useMemo } from 'react';
 import { cn, formatCurrency, formatRelativeTime } from '../../lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Badge } from '../ui/Badge';
@@ -9,9 +9,10 @@ import { TransactionList } from './TransactionList';
 import { PocketView } from '../wallet/PocketView';
 import { TransactionForm } from '../wallet/TransactionForm';
 import { SettleUp } from '../split/SettleUp';
+import { NetWorthCard } from './NetWorthCard';
 import { calculateNetBalances, calculateSettlements } from '../../lib/split-calculations';
 import type { Settlement } from '../../types';
-import type { Transaction, Friend, Occasion, OccasionExpense, Prepayment, PocketInventory } from '../../types';
+import type { Transaction, Friend, Occasion, OccasionExpense, Prepayment, PocketInventory, FriendBalance } from '../../types';
 import { CATEGORIES } from '../../types';
 
 interface DashboardProps {
@@ -22,6 +23,7 @@ interface DashboardProps {
   prepayments: Prepayment[];
   pocket: PocketInventory;
   totalCash: number;
+  assetsTotal: number;
   onAddTransaction: (tx: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'syncedAt' | 'deletedAt'>) => void;
   onEditTransaction: (tx: Transaction) => void;
   onDeleteTransaction: (id: string) => void;
@@ -37,6 +39,7 @@ export function Dashboard({
   prepayments,
   pocket,
   totalCash,
+  assetsTotal,
   onAddTransaction,
   onEditTransaction,
   onDeleteTransaction,
@@ -72,6 +75,14 @@ export function Dashboard({
 
   return (
     <div className="space-y-5 pb-24">
+      {/* Net Worth Card */}
+      <NetWorthCard
+        pocket={pocket}
+        totalCash={totalCash}
+        assetsTotal={assetsTotal}
+        friendBalances={netBalances}
+      />
+
       {/* Quick Stats */}
       <div className="grid grid-cols-2 gap-3">
         <StatsCard

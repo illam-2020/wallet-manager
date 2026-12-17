@@ -9,6 +9,8 @@ import { Avatar, AvatarGroup } from '../ui/Avatar';
 import { Sheet } from '../ui/Sheet';
 import { OccasionCard } from './OccasionCard';
 import { SettleUp } from './SettleUp';
+import { BulkPrepaymentForm } from './BulkPrepaymentForm';
+import { FriendDetailView } from '../friends/FriendDetailView';
 import { calculateNetBalances, calculateSettlements } from '../../lib/split-calculations';
 import type { Settlement } from '../../types';
 import type { Friend, Occasion, OccasionExpense, Prepayment, PocketInventory, Transaction } from '../../types';
@@ -31,6 +33,7 @@ interface SplitHubProps {
   onEditExpense: (id: string, updates: Partial<OccasionExpense>) => void;
   onDeleteExpense: (id: string) => void;
   onAddPrepayment: (prepayment: Omit<Prepayment, 'id' | 'createdAt' | 'updatedAt' | 'syncedAt' | 'deletedAt'>, receivedInCash?: boolean) => void;
+  onAddPrepaymentsBulk: (prepayments: Omit<Prepayment, 'id' | 'createdAt' | 'updatedAt' | 'syncedAt' | 'deletedAt'>[], receivedInCash?: boolean) => void;
   onSettle: (settlement: Settlement, paymentMethod: 'CASH' | 'BANK' | 'CARD' | 'ONLINE', denominations?: PocketInventory) => void;
 }
 
@@ -51,15 +54,19 @@ export function SplitHub({
   onEditExpense,
   onDeleteExpense,
   onAddPrepayment,
+  onAddPrepaymentsBulk,
   onSettle
 }: SplitHubProps) {
   const [activeTab, setActiveTab] = useState<'occasions' | 'friends' | 'settle'>('occasions');
   const [showAddFriend, setShowAddFriend] = useState(false);
   const [showAddOccasion, setShowAddOccasion] = useState(false);
+  const [editingOccasion, setEditingOccasion] = useState<Occasion | null>(null);
   const [showAddExpense, setShowAddExpense] = useState<{ occasion: Occasion } | null>(null);
   const [showAddPrepayment, setShowAddPrepayment] = useState<{ occasion: Occasion } | null>(null);
+  const [prepaymentMode, setPrepaymentMode] = useState<'single' | 'bulk'>('single');
   const [showSettle, setShowSettle] = useState(false);
   const [editingFriend, setEditingFriend] = useState<Friend | null>(null);
+  const [viewingFriend, setViewingFriend] = useState<Friend | null>(null);
 
   // Calculate settlements
   const netBalances = useMemo(
@@ -140,8 +147,12 @@ export function SplitHub({
                   expenses={occasionExpenses.filter(e => e.occasionId === occasion.id)}
                   prepayments={prepayments.filter(p => p.occasionId === occasion.id)}
                   onAddExpense={(occ) => setShowAddExpense({ occasion: occ })}
-                  onAddPrepayment={(occ) => setShowAddPrepayment({ occasion: occ })}
+                  onAddPrepayment={(occ) => { setPrepaymentMode('single'); setShowAddPrepayment({ occasion: occ }); }}
                   onSettle={() => setShowSettle(true)}
+                  onEdit={(occ) => setEditingOccasion(occ)}
+                  onDelete={(occ) => onDeleteOccasion(occ.id)}
+                  onDeleteExpense={onDeleteExpense}
+                  onShowFriend={(friend) => setViewingFriend(friend)}
                 />
               ))}
             </div>
@@ -188,15 +199,19 @@ export function SplitHub({
                   <Card key={friend.id} className="p-0">
                     <div className="p-4">
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setViewingFriend(friend)}
+                          className="flex items-center gap-3 text-left min-w-0 flex-1"
+                        >
                           <Avatar name={friend.name} src={friend.avatarUrl} size="lg" />
-                          <div>
-                            <p className="font-semibold text-surface-900">{friend.name}</p>
-                            <p className="text-sm text-surface-500">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-surface-900 truncate">{friend.name}</p>
+                            <p className="text-sm text-surface-500 truncate">
                               {friendExpenses.length} expenses · {friendPrepayments.length} prepayments
                             </p>
                           </div>
-                        </div>
+                        </button>
                         <div className="flex items-center gap-3">
                           {balance !== 0 && (
                             <Badge variant={balance > 0 ? 'success' : 'danger'}>
@@ -306,20 +321,26 @@ export function SplitHub({
         />
       </Sheet>
 
-      {/* Add Occasion Sheet */}
+      {/* Add / Edit Occasion Sheet */}
       <Sheet
-        open={showAddOccasion}
-        onClose={() => setShowAddOccasion(false)}
-        title="Create Occasion"
+        open={showAddOccasion || !!editingOccasion}
+        onClose={() => { setShowAddOccasion(false); setEditingOccasion(null); }}
+        title={editingOccasion ? 'Edit Occasion' : 'Create Occasion'}
         maxHeight="80vh"
       >
         <OccasionForm
           friends={friends}
+          occasion={editingOccasion}
           onSubmit={(data) => {
-            onAddOccasion(data);
-            setShowAddOccasion(false);
+            if (editingOccasion) {
+              onEditOccasion(editingOccasion.id, data);
+              setEditingOccasion(null);
+            } else {
+              onAddOccasion(data);
+              setShowAddOccasion(false);
+            }
           }}
-          onClose={() => setShowAddOccasion(false)}
+          onClose={() => { setShowAddOccasion(false); setEditingOccasion(null); }}
         />
       </Sheet>
 
@@ -349,20 +370,74 @@ export function SplitHub({
         onClose={() => setShowAddPrepayment(null)}
         title="Record Prepayment"
         description="Money a friend paid you up front for this occasion"
-        maxHeight="80vh"
+        maxHeight="85vh"
       >
         {showAddPrepayment && (
-          <PrepaymentForm
-            occasion={showAddPrepayment.occasion}
-            friends={friends}
-            onSubmit={(data, receivedInCash) => {
-              onAddPrepayment(data, receivedInCash);
-              setShowAddPrepayment(null);
-            }}
-            onClose={() => setShowAddPrepayment(null)}
-          />
+          <div>
+            <div className="px-5 pt-5">
+              <div className="flex gap-1 bg-surface-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setPrepaymentMode('single')}
+                  className={cn(
+                    'flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all',
+                    prepaymentMode === 'single'
+                      ? 'bg-white text-surface-900 shadow-sm'
+                      : 'text-surface-600 hover:text-surface-900'
+                  )}
+                >
+                  Single Friend
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrepaymentMode('bulk')}
+                  className={cn(
+                    'flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all',
+                    prepaymentMode === 'bulk'
+                      ? 'bg-white text-surface-900 shadow-sm'
+                      : 'text-surface-600 hover:text-surface-900'
+                  )}
+                >
+                  All Members
+                </button>
+              </div>
+            </div>
+            {prepaymentMode === 'single' ? (
+              <PrepaymentForm
+                occasion={showAddPrepayment.occasion}
+                friends={friends}
+                onSubmit={(data, receivedInCash) => {
+                  onAddPrepayment(data, receivedInCash);
+                  setShowAddPrepayment(null);
+                }}
+                onClose={() => setShowAddPrepayment(null)}
+              />
+            ) : (
+              <BulkPrepaymentForm
+                occasion={showAddPrepayment.occasion}
+                friends={friends}
+                onSubmit={(data, receivedInCash) => {
+                  onAddPrepaymentsBulk(data, receivedInCash);
+                  setShowAddPrepayment(null);
+                }}
+                onClose={() => setShowAddPrepayment(null)}
+              />
+            )}
+          </div>
         )}
       </Sheet>
+
+      {/* Friend History Sheet */}
+      <FriendDetailView
+        open={!!viewingFriend}
+        onClose={() => setViewingFriend(null)}
+        friend={viewingFriend}
+        friends={friends}
+        occasions={occasions}
+        transactions={transactions}
+        occasionExpenses={occasionExpenses}
+        prepayments={prepayments}
+      />
 
       {/* Settle Up Sheet */}
       <SettleUp
@@ -399,23 +474,30 @@ function FriendForm({ friend, onSubmit, onClose }: {
   );
 }
 
-function OccasionForm({ friends, onSubmit, onClose }: { 
+function OccasionForm({ friends, occasion, onSubmit, onClose }: { 
   friends: Friend[]; 
+  occasion?: Occasion | null;
   onSubmit: (data: Omit<Occasion, 'id' | 'createdAt' | 'updatedAt' | 'syncedAt' | 'deletedAt'>) => void; 
   onClose: () => void; 
 }) {
-  const [title, setTitle] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [memberIds, setMemberIds] = useState<string[]>([]);
+  const isEditing = !!occasion;
+  const [title, setTitle] = useState(occasion?.title || '');
+  const [date, setDate] = useState(
+    occasion?.date ? new Date(occasion.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]
+  );
+  const [memberIds, setMemberIds] = useState<string[]>(occasion?.memberIds || []);
   
   return (
-    <form onSubmit={e => { e.preventDefault(); onSubmit({ title, date: new Date(date).toISOString(), memberIds }); }} className="p-5 space-y-4">
+    <form onSubmit={e => { e.preventDefault(); onSubmit({ title: title.trim(), date: new Date(date).toISOString(), memberIds }); }} className="p-5 space-y-4">
       <Input label="Occasion Title" value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g., Badminton Court, Weekend Trip" required />
       <Input label="Date" type="date" value={date} onChange={e => setDate(e.target.value)} required />
       
       <div>
         <label className="label">Participants</label>
         <div className="space-y-2">
+          {friends.length === 0 && (
+            <p className="text-sm text-surface-500">Add friends first to include them in an occasion.</p>
+          )}
           {friends.map(f => (
             <label key={f.id} className="flex items-center gap-3 p-3 rounded-xl bg-surface-50 hover:bg-surface-100 transition-colors cursor-pointer">
               <input
@@ -434,7 +516,7 @@ function OccasionForm({ friends, onSubmit, onClose }: {
       <div className="flex gap-3 pt-4 border-t border-surface-100">
         <Button type="button" variant="secondary" onClick={onClose} className="flex-1">Cancel</Button>
         <Button type="submit" variant="primary" className="flex-1" disabled={!title.trim() || memberIds.length === 0}>
-          Create Occasion
+          {isEditing ? 'Save Changes' : 'Create Occasion'}
         </Button>
       </div>
     </form>
@@ -453,6 +535,8 @@ function OccasionExpenseForm({ occasion, friends, onSubmit, onClose }: {
   const [splitAmong, setSplitAmong] = useState<string[]>(['USER', ...occasion.memberIds]);
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [deductFromPocket, setDeductFromPocket] = useState(true);
+  const [splitMode, setSplitMode] = useState<'equal' | 'custom'>('equal');
+  const [customAmounts, setCustomAmounts] = useState<Record<string, string>>({});
   
   const allParticipants = ['USER', ...occasion.memberIds];
   const participantOptions = allParticipants.map(id => ({
@@ -460,8 +544,63 @@ function OccasionExpenseForm({ occasion, friends, onSubmit, onClose }: {
     label: id === 'USER' ? 'You' : friends.find(f => f.id === id)?.name || id
   }));
 
+  const totalAmount = Number(amount) || 0;
+  const customTotal = splitAmong.reduce((sum, id) => sum + (Number(customAmounts[id]) || 0), 0);
+  const customDifference = Math.round((totalAmount - customTotal) * 100) / 100;
+  const customValid = splitMode === 'equal' || (totalAmount > 0 && Math.abs(customDifference) < 0.005);
+
+  // Split total equally to the cent, assigning the rounding remainder to the first participant.
+  const distributeEqually = (participants: string[], value: number) => {
+    const next: Record<string, string> = {};
+    if (participants.length > 0 && value > 0) {
+      const base = Math.floor((value / participants.length) * 100) / 100;
+      const remainder = Math.round((value - base * participants.length) * 100) / 100;
+      participants.forEach((id, index) => {
+        const share = index === 0 ? base + remainder : base;
+        next[id] = share.toFixed(2);
+      });
+    }
+    setCustomAmounts(next);
+  };
+
+  const handleModeChange = (mode: 'equal' | 'custom') => {
+    setSplitMode(mode);
+    if (mode === 'custom') distributeEqually(splitAmong, totalAmount);
+  };
+
+  const toggleParticipant = (id: string) => {
+    const next = splitAmong.includes(id)
+      ? splitAmong.filter(v => v !== id)
+      : [...splitAmong, id];
+    setSplitAmong(next);
+    if (splitMode === 'custom') distributeEqually(next, totalAmount);
+  };
+
+  const updateCustomAmount = (id: string, value: string) => {
+    setCustomAmounts(prev => ({ ...prev, [id]: value }));
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customValid) return;
+
+    const customSplits = splitMode === 'custom' && splitAmong.length > 0
+      ? Object.fromEntries(splitAmong.map(id => [id, Number(customAmounts[id]) || 0]))
+      : undefined;
+
+    onSubmit({
+      occasionId: occasion.id,
+      description,
+      amount: totalAmount,
+      paidBy,
+      splitAmong,
+      date: new Date(date).toISOString(),
+      customSplits
+    }, deductFromPocket && paidBy === 'USER');
+  };
+
   return (
-    <form onSubmit={e => { e.preventDefault(); onSubmit({ occasionId: occasion.id, description, amount: Number(amount), paidBy, splitAmong, date: new Date(date).toISOString() }, deductFromPocket && paidBy === 'USER'); }} className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+    <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
       <Input label="Description" value={description} onChange={e => setDescription(e.target.value)} placeholder="e.g., Court fee, Dinner bill" required />
       <Input label="Amount (LKR)" type="number" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" required />
       
@@ -487,27 +626,109 @@ function OccasionExpenseForm({ occasion, friends, onSubmit, onClose }: {
       
       <div>
         <label className="label">Split Among</label>
-        <div className="space-y-2">
-          {participantOptions.map(opt => (
-            <label key={opt.value} className="flex items-center gap-3 p-3 rounded-xl bg-surface-50 hover:bg-surface-100 transition-colors cursor-pointer">
-              <input
-                type="checkbox"
-                checked={splitAmong.includes(opt.value)}
-                onChange={e => setSplitAmong(prev => e.target.checked ? [...prev, opt.value] : prev.filter(v => v !== opt.value))}
-                className="w-5 h-5 text-primary-600 border-surface-300 rounded focus:ring-primary-500"
-              />
-              <Avatar name={opt.label} size="sm" />
-              <span className="font-medium text-surface-900">{opt.label}</span>
-            </label>
-          ))}
+
+        {/* Split mode toggle */}
+        <div className="flex gap-1 bg-surface-100 p-1 rounded-xl mb-3">
+          <button
+            type="button"
+            onClick={() => handleModeChange('equal')}
+            className={cn(
+              'flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all',
+              splitMode === 'equal'
+                ? 'bg-white text-surface-900 shadow-sm'
+                : 'text-surface-600 hover:text-surface-900'
+            )}
+          >
+            Equal Split
+          </button>
+          <button
+            type="button"
+            onClick={() => handleModeChange('custom')}
+            className={cn(
+              'flex-1 py-2 px-3 rounded-lg text-sm font-medium transition-all',
+              splitMode === 'custom'
+                ? 'bg-white text-surface-900 shadow-sm'
+                : 'text-surface-600 hover:text-surface-900'
+            )}
+          >
+            Custom Amounts
+          </button>
         </div>
+
+        <div className="space-y-2">
+          {participantOptions.map(opt => {
+            const selected = splitAmong.includes(opt.value);
+            return (
+              <div key={opt.value} className="p-3 rounded-xl bg-surface-50">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selected}
+                    onChange={() => toggleParticipant(opt.value)}
+                    className="w-5 h-5 text-primary-600 border-surface-300 rounded focus:ring-primary-500"
+                  />
+                  <Avatar name={opt.label} size="sm" />
+                  <span className="font-medium text-surface-900 flex-1">{opt.label}</span>
+                  {splitMode === 'equal' && selected && totalAmount > 0 && (
+                    <span className="text-xs text-surface-500 font-mono">
+                      {formatCurrency(totalAmount / splitAmong.length)}
+                    </span>
+                  )}
+                </label>
+                {splitMode === 'custom' && selected && (
+                  <div className="flex items-center gap-2 mt-2 pl-8">
+                    <span className="text-xs text-surface-500">LKR</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      inputMode="decimal"
+                      value={customAmounts[opt.value] ?? ''}
+                      onChange={e => updateCustomAmount(opt.value, e.target.value)}
+                      placeholder="0.00"
+                      className="flex-1 px-3 py-1.5 rounded-lg border border-surface-200 bg-white text-right font-mono text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {splitMode === 'custom' && (
+          <div className="mt-3 space-y-2">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-surface-600">
+                Allocated <span className="font-mono">{formatCurrency(customTotal)}</span> of{' '}
+                <span className="font-mono">{formatCurrency(totalAmount)}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => distributeEqually(splitAmong, totalAmount)}
+                disabled={totalAmount <= 0 || splitAmong.length === 0}
+                className="text-xs font-medium text-primary-600 hover:text-primary-700 disabled:text-surface-400"
+              >
+                Split equally
+              </button>
+            </div>
+            {!customValid && (
+              <p className="text-xs font-medium text-red-600">
+                {Math.abs(customDifference) < 0.005
+                  ? 'Enter an amount first and select at least one participant.'
+                  : customDifference > 0
+                    ? `${formatCurrency(customDifference)} left to allocate.`
+                    : `${formatCurrency(Math.abs(customDifference))} over allocated.`}
+              </p>
+            )}
+          </div>
+        )}
       </div>
       
       <Input label="Date" type="date" value={date} onChange={e => setDate(e.target.value)} required />
       
       <div className="flex gap-3 pt-4 border-t border-surface-100">
         <Button type="button" variant="secondary" onClick={onClose} className="flex-1">Cancel</Button>
-        <Button type="submit" variant="primary" className="flex-1" disabled={!description.trim() || !amount || splitAmong.length === 0}>
+        <Button type="submit" variant="primary" className="flex-1" disabled={!description.trim() || !amount || splitAmong.length === 0 || !customValid}>
           Add Expense
         </Button>
       </div>

@@ -1,4 +1,4 @@
-import Dexie, { Table } from 'dexie';
+﻿import Dexie, { Table } from 'dexie';
 import type {
   Transaction,
   Friend,
@@ -9,7 +9,9 @@ import type {
   SyncQueueItem,
   SyncConflict,
   PocketInventory,
-  DenominationKey
+  DenominationKey,
+  Loan,
+  Asset
 } from '../types';
 
 export class WalletDB extends Dexie {
@@ -18,6 +20,8 @@ export class WalletDB extends Dexie {
   occasions!: Table<Occasion, string>;
   occasionExpenses!: Table<OccasionExpense, string>;
   prepayments!: Table<Prepayment, string>;
+  loans!: Table<Loan, string>;
+  assets!: Table<Asset, string>;
   pocketInventory!: Table<{ denomination: DenominationKey; count: number }, DenominationKey>;
   settings!: Table<Settings, string>;
   syncQueue!: Table<SyncQueueItem, number>;
@@ -25,12 +29,14 @@ export class WalletDB extends Dexie {
 
   constructor() {
     super('LkrWalletDB');
-    this.version(1).stores({
+    this.version(3).stores({
       transactions: '++id, date, type, category, paymentMethod, friendId, occasionId, syncedAt, deletedAt, createdAt',
       friends: '++id, name, syncedAt, deletedAt, createdAt',
       occasions: '++id, title, date, syncedAt, deletedAt, createdAt',
       occasionExpenses: '++id, occasionId, paidBy, syncedAt, deletedAt, createdAt',
       prepayments: '++id, occasionId, friendId, syncedAt, deletedAt, createdAt',
+      loans: '++id, friendId, direction, occasionId, syncedAt, deletedAt, createdAt',
+      assets: '++id, name, type, value, syncedAt, deletedAt, createdAt',
       pocketInventory: 'denomination',
       settings: 'key, updatedAt',
       syncQueue: '++id, entity, entityId, action, retries, createdAt',
@@ -84,6 +90,25 @@ export class WalletDB extends Dexie {
     });
 
     this.prepayments.hook('updating', (mods) => ({ ...mods, updatedAt: Date.now() }));
+
+    this.loans.hook('creating', (primKey, obj) => {
+      const now = Date.now();
+      obj.createdAt = now;
+      obj.updatedAt = now;
+      if (!obj.syncedAt) obj.syncedAt = 0;
+      if (!obj.repaidAmount) obj.repaidAmount = 0;
+    });
+
+    this.loans.hook('updating', (mods) => ({ ...mods, updatedAt: Date.now() }));
+
+    this.assets.hook('creating', (primKey, obj) => {
+      const now = Date.now();
+      obj.createdAt = now;
+      obj.updatedAt = now;
+      if (!obj.syncedAt) obj.syncedAt = 0;
+    });
+
+    this.assets.hook('updating', (mods) => ({ ...mods, updatedAt: Date.now() }));
   }
 }
 

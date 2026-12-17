@@ -6,7 +6,8 @@ import type {
   FriendBalance,
   OccasionBalance,
   Settlement,
-  Transaction
+  Transaction,
+  Loan
 } from '../types';
 
 export const USER_ID = 'USER';
@@ -31,9 +32,13 @@ export function calculateOccasionBalances(
   for (const expense of expenses) {
     const splitCount = expense.splitAmong.length;
     if (splitCount === 0) continue;
-    const share = expense.amount / splitCount;
     balances[expense.paidBy] = (balances[expense.paidBy] || 0) + expense.amount;
+
+    const custom = expense.customSplits;
+    const hasCustom = !!custom && Object.keys(custom).length > 0;
+    const equalShare = expense.amount / splitCount;
     for (const participantId of expense.splitAmong) {
+      const share = hasCustom && custom![participantId] !== undefined ? custom![participantId] : equalShare;
       balances[participantId] = (balances[participantId] || 0) - share;
     }
   }
@@ -65,15 +70,16 @@ export function calculateOccasionBalances(
 
 /**
  * Net balances per friend, bilateral with the user.
- * Settlement transactions (category "Friend Repayment") are applied so that a
- * confirmed settlement clears the debt.
+ * Settlement transactions (category "Friend Repayment") and loans are applied
+ * so that confirmed settlements and loan repayments clear the debt.
  */
 export function calculateNetBalances(
   occasions: Occasion[],
   friends: Friend[],
   allExpenses: OccasionExpense[],
   allPrepayments: Prepayment[],
-  settlements: Transaction[] = []
+  settlements: Transaction[] = [],
+  loans: Loan[] = []
 ): FriendBalance[] {
   const friendMap = new Map(friends.map(f => [f.id, f]));
   const allMemberIds = new Set<string>([USER_ID]);
@@ -106,6 +112,38 @@ export function calculateNetBalances(
     } else {
       // You paid the friend → what you owe them shrinks.
       netBalances[tx.friendId] = (netBalances[tx.friendId] || 0) - tx.amount;
+    }
+  }
+
+  // Apply loans: Loan Given (you lent money) increases what friend owes you.
+  // Loan Received (you borrowed) increases what you owe friend.
+  // Loan Repaid / Loan Repayment reduce the outstanding loan amounts.
+  for (const loan of loans) {
+    if (loan.deletedAt || !loan.friendId) continue;
+    const outstanding = loan.amount - loan.repaidAmount;
+    if (outstanding <= 0) continue;
+
+    if (loan.direction === 'given') {
+      // You lent money to friend → friend owes you more
+      netBalances[loan.friendId] = (netBalances[loan.friendId] || 0) + outstanding;
+    } else {
+      // You borrowed from friend → you owe friend more
+      netBalances[loan.friendId] = (netBalances[loan.friendId] || 0) - outstanding;
+    }
+
+    // If loan is linked to an occasion, add to occasion details
+    if (loan.occasionId) {
+      const occasion = occasions.find(o => o.id === loan.occasionId);
+      if (occasion) {
+        occasionDetails[loan.friendId] = occasionDetails[loan.friendId] || [];
+        occasionDetails[loan.friendId].push({
+          occasionId: occasion.id,
+          occasionTitle: occasion.title + ' (Loan)',
+          balance: loan.direction === 'given' ? outstanding : -outstanding,
+          expenses: [],
+          prepayments: []
+        });
+      }
     }
   }
 
