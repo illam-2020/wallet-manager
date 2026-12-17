@@ -6,8 +6,8 @@
   "background_color": "#f0fdf4",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "scope": "/",
-  "start_url": "/",
+  "scope": "./",
+  "start_url": "./",
   "icons": [
     {
       "src": "icon.svg",
@@ -28,13 +28,13 @@
       "name": "Add Expense",
       "short_name": "Expense",
       "description": "Quickly add a new expense",
-      "url": "/?action=add-expense"
+      "url": "./?action=add-expense"
     },
     {
       "name": "Add Income",
       "short_name": "Income",
       "description": "Quickly add new income",
-      "url": "/?action=add-income"
+      "url": "./?action=add-income"
     }
   ]
 }

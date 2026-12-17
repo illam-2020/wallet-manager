@@ -325,7 +325,7 @@ export function Settings({ pocket, onAudit }: SettingsProps) {
         <CardContent className="pt-0 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-surface-600">Version</span>
-            <span className="font-mono text-surface-900">1.1.0</span>
+            <span className="font-mono text-surface-900">1.1.1</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-surface-600">Storage</span>

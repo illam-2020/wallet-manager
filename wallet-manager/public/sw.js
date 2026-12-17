@@ -1,6 +1,16 @@
 /* LKR Wallet Manager - offline app-shell service worker */
-const CACHE = 'lkr-wallet-v1';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg'];
+/* Paths are derived from the registration scope so the app works under a sub-path
+   such as https://<user>.github.io/wallet-manager/ as well as at the domain root. */
+const BASE = new URL(self.registration.scope).pathname; // e.g. '/wallet-manager/' or '/'
+const INDEX_URL = `${BASE}index.html`;
+const CACHE = 'lkr-wallet-v2';
+const APP_SHELL = [
+  BASE,
+  INDEX_URL,
+  `${BASE}manifest.webmanifest`,
+  `${BASE}favicon.svg`,
+  `${BASE}icon.svg`
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -28,16 +38,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Only handle same-origin requests; leave everything else to the network.
+  if (url.origin !== self.location.origin) return;
+
+  // Ignore requests outside the app's scope (e.g. GitHub Pages root).
+  if (!url.pathname.startsWith(BASE)) return;
+
   // Navigations: network first, fall back to cached shell (SPA offline support).
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((response) => {
           const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put('/index.html', copy));
+          caches.open(CACHE).then((cache) => cache.put(INDEX_URL, copy));
           return response;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match(INDEX_URL).then((cached) => cached || caches.match(BASE)))
     );
     return;
   }
@@ -47,7 +63,7 @@ self.addEventListener('fetch', (event) => {
     caches.match(request).then((cached) => {
       if (cached) return cached;
       return fetch(request).then((response) => {
-        if (response.ok && (url.origin === self.location.origin || url.hostname.includes('fonts.g'))) {
+        if (response.ok && url.origin === self.location.origin) {
           const copy = response.clone();
           caches.open(CACHE).then((cache) => cache.put(request, copy));
         }
